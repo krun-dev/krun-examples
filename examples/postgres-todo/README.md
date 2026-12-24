@@ -6,13 +6,35 @@
 
 ## 本地运行
 
-准备 Node.js 22.23.4 或 24、npm、可访问的 PostgreSQL 和 `psql`。进入本目录后安装依赖，
+准备 Node.js 22.23.4 或 24、npm 和可访问的 PostgreSQL（如本机安装了 `psql` 可直接用 `psql` 建表，未安装时可用下方 Node 脚本替代）。进入本目录后安装依赖，
 在终端为 `TODO_DATABASE_URL` 设置一个本地开发库的 PostgreSQL 连接串，再执行以下命令。
 建议使用专用数据库，因为示例会创建和修改 `todos` 表。
 
 ```sh
 npm ci
 psql "$TODO_DATABASE_URL" -v ON_ERROR_STOP=1 -f schema.sql
+```
+
+没有安装 `psql` 时，可以用示例自带的 `pg` 依赖建表（密码不会回显）：
+
+```sh
+TODO_DATABASE_URL="$TODO_DATABASE_URL" node -e '
+const fs = require("fs");
+const { Client } = require("pg");
+(async () => {
+  const db = new Client({ connectionString: process.env.TODO_DATABASE_URL });
+  await db.connect();
+  await db.query(fs.readFileSync("schema.sql", "utf8"));
+  const { rows } = await db.query("SELECT count(*) FROM todos;");
+  console.log("todos rows:", rows[0].count);
+  await db.end();
+})().catch((e) => { console.error(e.message); process.exit(1); });
+'
+```
+
+建表完成后启动本地开发服务：
+
+```sh
 CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB="$TODO_DATABASE_URL" \
   npm run dev -- --ip 0.0.0.0 --port 8787
 ```
