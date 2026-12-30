@@ -20,7 +20,7 @@ async function request(path, options = {}) {
   const url = new URL(path, origin);
   assert.equal(url.origin, origin.origin);
   return fetch(url, {
-    redirect: clientId ? "error" : "follow",
+    redirect: "error",
     method,
     headers: {
       ...accessHeaders,
@@ -34,7 +34,7 @@ async function request(path, options = {}) {
 test("the static frontend and PostgreSQL-backed API serve from the same origin", async () => {
   const page = await request("/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /待办事项/);
+  assert.ok((await page.text()).includes("待办事项"), "未找到待办页面");
 
   for (const file of ["/app.js", "/styles.css"]) {
     const asset = await request(file);

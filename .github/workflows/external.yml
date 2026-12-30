@@ -1,0 +1,41 @@
+name: External regression
+on:
+  workflow_dispatch:
+  repository_dispatch:
+    types: [examples-deployed]
+  schedule:
+    - cron: '17 21 * * *'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: examples-external
+  cancel-in-progress: false
+
+jobs:
+  regression:
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name != 'schedule' || vars.EXTERNAL_REGRESSION_ENABLED == 'true')
+    strategy:
+      fail-fast: false
+      matrix:
+        example: [object-storage, postgres-todo]
+        mode: [public, access]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    environment: ${{ matrix.example }}-${{ matrix.mode }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+      - name: Check ingress and exercise the deployed API
+        env:
+          KRUN_ORIGIN: ${{ secrets.KRUN_ORIGIN }}
+          KRUN_ACCESS_CLIENT_ID: ${{ matrix.mode == 'access' && secrets.KRUN_ACCESS_CLIENT_ID || '' }}
+          KRUN_ACCESS_CLIENT_SECRET: ${{ matrix.mode == 'access' && secrets.KRUN_ACCESS_CLIENT_SECRET || '' }}
+        run: node scripts/external.mjs ${{ matrix.example }} ${{ matrix.mode }}

@@ -73,7 +73,7 @@ npx --yes wrangler@4.155.0 deploy --dry-run --outdir .data/worker
 npm run verify -- https://your-worker.example.com
 ```
 
-脚本创建自己的随机文件，验证上传、字节一致的读取、HEAD、分页列举和删除，
+脚本创建两个带随机标识的文件，覆盖中文、空格、井号和百分号，验证上传、字节一致的读取、HEAD、分页列举和删除，
 并在验证结束后清理验收文件，不会改动其他对象。省略地址时验证本地 `127.0.0.1:8788`。
 
 验收受 Access 保护的站点时，通过 CI 密钥管理注入 `KRUN_ACCESS_CLIENT_ID` 和
