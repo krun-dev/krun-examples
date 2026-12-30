@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import worker from "../src/index.js";
+import { objectURL } from "../frontend/object-url.js";
 
 function fixture() {
   const objects = new Map();
@@ -52,6 +53,36 @@ function fixture() {
   };
 }
 
+test("keeps key separators and escapes filename characters exactly once", () => {
+  const file = { key: "uuid/图 100?#.png" };
+  const path = "/api/objects/uuid/%E5%9B%BE%20100%3F%23.png";
+  assert.equal(objectURL(file), path);
+  assert.equal(objectURL(file, true), path + "?preview=1");
+});
+
+test("keeps percent signs and dot names out of managed paths", async () => {
+  const app = fixture();
+  for (const name of ["清单 100%#1.png", "literal%2F.txt", "."]) {
+    const upload = await app.fetch("/api/objects", {
+      method: "POST",
+      headers: {
+        "X-File-Name": encodeURIComponent(name),
+        "Content-Type": "image/png",
+      },
+      body: "content",
+    });
+    const { file } = await upload.json();
+    const path = objectURL(file);
+    assert.match(path, /^\/api\/objects\/[a-f0-9-]{36}\?name=/);
+    const preview = await app.fetch(objectURL(file, true));
+    assert.match(preview.headers.get("Content-Disposition"), /^inline;/);
+    assert.equal(await preview.text(), "content");
+    assert.equal((await app.fetch(path, { method: "HEAD" })).status, 200);
+    assert.equal((await app.fetch(path, { method: "DELETE" })).status, 204);
+  }
+  assert.equal(app.objects.size, 0);
+});
+
 test("uploads, lists, reads, inspects and deletes a Unicode file through its own namespace", async () => {
   const app = fixture();
   const upload = await app.fetch("/api/objects", {
@@ -72,7 +103,8 @@ test("uploads, lists, reads, inspects and deletes a Unicode file through its own
   const list = await (await app.fetch("/api/objects")).json();
   assert.equal(list.files.length, 1);
   assert.equal(list.files[0].name, file.name);
-  const path = "/api/objects/" + encodeURIComponent(file.key);
+  const path = objectURL(file);
+  assert.match(path, /^\/api\/objects\/[a-f0-9-]{36}\//);
   const read = await app.fetch(path);
   assert.equal(await read.text(), "真实内容，不是预签名地址。");
   assert.match(read.headers.get("Content-Disposition"), /^attachment;/);
@@ -130,9 +162,7 @@ test("keeps active file types downloadable and allows safe images inline", async
         body: "test",
       })
     ).json();
-    const response = await app.fetch(
-      "/api/objects/" + encodeURIComponent(file.key) + "?preview=1",
-    );
+    const response = await app.fetch(objectURL(file, true));
     assert.ok(
       response.headers.get("Content-Disposition").startsWith(disposition),
     );
