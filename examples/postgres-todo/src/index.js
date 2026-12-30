@@ -4,6 +4,25 @@ const taskPath =
   /^\/api\/todos\/([0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12})$/i;
 const columns = "id, title, completed, created_at";
 
+function databaseErrorCode(error) {
+  // pg 8.16 reports its connection timeout without a code.
+  if (error.message === "timeout expired") return "CONNECT_TIMEOUT";
+  if (error.message === "Connection terminated unexpectedly") {
+    return "CONNECTION_LOST";
+  }
+  const code = error.code;
+  if (typeof code === "string" && /^[A-Z0-9]{5}$/.test(code)) return code;
+  return [
+    "ETIMEDOUT",
+    "ECONNRESET",
+    "ECONNREFUSED",
+    "ENOTFOUND",
+    "EAI_AGAIN",
+  ].includes(code)
+    ? code
+    : "unknown";
+}
+
 function json(body, status = 200, headers = {}) {
   return Response.json(body, {
     status,
@@ -107,19 +126,33 @@ export default {
     const connectionString = env.DB?.connectionString;
     if (!connectionString) return json({ error: "数据库尚未绑定。" }, 503);
 
-    const db = new Client({
-      connectionString,
-      connectionTimeoutMillis: 5000,
-      statement_timeout: 5000,
-    });
+    const startedAt = Date.now();
+    let connectedAt;
+    let db;
     try {
+      db = new Client({
+        connectionString,
+        connectionTimeoutMillis: 5000,
+        statement_timeout: 5000,
+      });
       await db.connect();
+      connectedAt = Date.now();
       return await action(db);
     } catch (error) {
-      console.error("Todo database request failed", error.code || "unknown");
+      const failedAt = Date.now();
+      console.error(
+        "Todo database request failed",
+        JSON.stringify({
+          method: request.method,
+          stage: connectedAt === undefined ? "connect" : "query",
+          connectMs: (connectedAt ?? failedAt) - startedAt,
+          queryMs: connectedAt === undefined ? null : failedAt - connectedAt,
+          code: databaseErrorCode(error),
+        }),
+      );
       return json({ error: "数据库暂不可用，请稍后重试。" }, 503);
     } finally {
-      await db.end().catch(() => {});
+      await db?.end().catch(() => {});
     }
   },
 };
