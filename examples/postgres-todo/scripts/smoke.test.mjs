@@ -2,13 +2,30 @@ import assert from "node:assert/strict";
 import { randomUUID } from "node:crypto";
 import test from "node:test";
 
-const origin = process.env.TODO_ORIGIN || "http://127.0.0.1:8787";
+const origin = new URL(process.env.TODO_ORIGIN || "http://127.0.0.1:8787");
+
+const clientId = process.env.KRUN_ACCESS_CLIENT_ID;
+const clientSecret = process.env.KRUN_ACCESS_CLIENT_SECRET;
+const accessHeaders = {};
+if (clientId || clientSecret) {
+  if (!clientId || !clientSecret || origin.protocol !== "https:") {
+    throw new Error("Access 验收需要 HTTPS 业务地址和完整的服务令牌");
+  }
+  accessHeaders["CF-Access-Client-Id"] = clientId;
+  accessHeaders["CF-Access-Client-Secret"] = clientSecret;
+}
 
 async function request(path, options = {}) {
   const { method = "GET", body } = options;
-  return fetch(new URL(path, origin), {
+  const url = new URL(path, origin);
+  assert.equal(url.origin, origin.origin);
+  return fetch(url, {
+    redirect: "error",
     method,
-    headers: body ? { "Content-Type": "application/json" } : undefined,
+    headers: {
+      ...accessHeaders,
+      ...(body ? { "Content-Type": "application/json" } : {}),
+    },
     body: body ? JSON.stringify(body) : undefined,
     signal: AbortSignal.timeout(10000),
   });
@@ -17,7 +34,7 @@ async function request(path, options = {}) {
 test("the static frontend and PostgreSQL-backed API serve from the same origin", async () => {
   const page = await request("/");
   assert.equal(page.status, 200);
-  assert.match(await page.text(), /待办事项/);
+  assert.ok((await page.text()).includes("待办事项"), "未找到待办页面");
 
   for (const file of ["/app.js", "/styles.css"]) {
     const asset = await request(file);
@@ -27,7 +44,8 @@ test("the static frontend and PostgreSQL-backed API serve from the same origin",
 
   const list = await request("/api/todos");
   assert.equal(list.status, 200);
-  assert.equal(list.headers.get("Cache-Control"), "no-store");
+  const cacheControl = list.headers.get("Cache-Control") ?? "";
+  assert.match(cacheControl, /(?:^|,)\s*no-store\s*(?:,|$)/i);
   assert.ok(Array.isArray((await list.json()).items));
 });
 

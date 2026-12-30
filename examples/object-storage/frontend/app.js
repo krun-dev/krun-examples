@@ -1,4 +1,5 @@
 import "./style.css";
+import { objectURL } from "./object-url.js";
 
 const paths = {
   folder: '<path d="M3 7h6l2 2h10v11H3z"/><path d="M3 7V4h6l2 3"/>',
@@ -77,8 +78,6 @@ const isPreviewable = (file) =>
   ["image/png", "image/jpeg", "image/webp", "image/gif", "image/avif"].includes(
     file.type,
   );
-const objectURL = (file, preview = false) =>
-  `/api/objects/${encodeURIComponent(file.key)}${preview ? "?preview=1" : ""}`;
 
 function toast(message, error = false) {
   clearTimeout(toastTimeout);

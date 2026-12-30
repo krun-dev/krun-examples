@@ -42,9 +42,13 @@ Wrangler 在构建时执行 Vite，本地 R2 模拟器持久化开发文件；�
 | `GET /api/status`                               | 检查存储是否可用                                                           |
 | `GET /api/objects?cursor=...`                   | 分页列举文件及元数据                                                       |
 | `POST /api/objects`                             | 原始文件内容，`X-File-Name` 为 URL 编码的文件名，`Content-Type` 为媒体类型 |
-| `GET /api/objects/{encodeURIComponent(key)}`    | 下载原始字节                                                               |
-| `HEAD /api/objects/{encodeURIComponent(key)}`   | 查看对象大小与 ETag                                                        |
-| `DELETE /api/objects/{encodeURIComponent(key)}` | 删除单个文件                                                               |
+| `GET /api/objects/{uuid}/{filename}`            | 下载原始字节                                                               |
+| `HEAD /api/objects/{uuid}/{filename}`           | 查看对象大小与 ETag                                                        |
+| `DELETE /api/objects/{uuid}/{filename}`         | 删除单个文件                                                               |
+
+上传和列表返回的 `file.key` 格式为 `UUID/文件名`。使用 [objectURL](frontend/object-url.js)
+逐段编码，保留中间的 `/`。Access 会拒绝路径中的 `%2F` 和 `%25`。文件名含百分号或为单个
+点时，使用 `/api/objects/{uuid}?name={编码后的文件名}`，例如 `?name=100%25.txt`。
 
 图片预览使用 `?preview=1`，仅 PNG/JPEG/WebP/GIF/AVIF 内联；HTML/SVG 等文件仍作为附件下载。
 实际对象全部位于专用逻辑桶的 `files/` 前缀，文件名不作为目录，写入不会覆盖已有对象。
@@ -69,5 +73,8 @@ npx --yes wrangler@4.155.0 deploy --dry-run --outdir .data/worker
 npm run verify -- https://your-worker.example.com
 ```
 
-脚本创建自己的随机文件，验证上传、字节一致的读取、HEAD、分页列举和删除，
+脚本创建两个带随机标识的文件，覆盖中文、空格、井号和百分号，验证上传、字节一致的读取、HEAD、分页列举和删除，
 并在验证结束后清理验收文件，不会改动其他对象。省略地址时验证本地 `127.0.0.1:8788`。
+
+验收受 Access 保护的站点时，通过 CI 密钥管理注入 `KRUN_ACCESS_CLIENT_ID` 和
+`KRUN_ACCESS_CLIENT_SECRET`。仅指定可信的 HTTPS 业务地址，脚本携带服务令牌时不跟随重定向。

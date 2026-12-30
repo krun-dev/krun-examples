@@ -47,6 +47,25 @@ CLOUDFLARE_HYPERDRIVE_LOCAL_CONNECTION_STRING_DB="$TODO_DATABASE_URL" \
 API，验证建单、列表、状态切换、删除和错误输入。测试会清理自己创建的待办。通过
 `TODO_ORIGIN` 可以指定另一个测试地址。`npm run check` 检查 Wrangler 打包。
 
+无需启动数据库即可执行 `npm run test:unit`，检查数据库异常处理和日志脱敏。
+
+验收受 Access 保护的站点时，通过 CI 密钥管理注入 `KRUN_ACCESS_CLIENT_ID` 和
+`KRUN_ACCESS_CLIENT_SECRET`。仅指定可信的 HTTPS 业务地址，脚本携带服务令牌时不跟随重定向。
+
+```sh
+TODO_ORIGIN=https://your-worker.example.com npm test
+```
+
+## 排查数据库 503
+
+绑定存在时，查找 Worker 日志 `Todo database request failed`。日志仅记录请求方法、
+失败阶段、分段耗时（毫秒）和错误码。建连和 SQL 语句的超时分别为 5 秒。
+
+- `stage=connect` 时尚未执行 SQL，`queryMs` 为空。`CONNECT_TIMEOUT` 表示驱动等待建连超时。
+- `stage=query` 时对照 `connectMs` 与 `queryMs`。例如 `57014` 表示语句被取消，需结合数据库日志判断是否触发语句超时。
+
+新增请求失败时，先刷新列表确认写入结果，直接重试可能创建重复待办。
+
 ## 发布到 krun
 
 源 PostgreSQL 须支持 TLS，且 krun 的代理能够解析和访问源库域名。先在目标库执行

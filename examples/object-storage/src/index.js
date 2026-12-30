@@ -33,11 +33,14 @@ function describe(object) {
   };
 }
 
-function parseKey(path) {
+function parseKey(url) {
   try {
-    const key = decodeURIComponent(path.slice("/api/objects/".length));
+    const path = decodeURIComponent(url.pathname.slice("/api/objects/".length));
+    const name = url.searchParams.get("name");
+    const key = name === null ? path : `${path}/${name}`;
     if (
       !/^[a-f0-9-]{36}\/[^/\\]+$/i.test(key) ||
+      /[\x00-\x1f\x7f]/.test(key) ||
       key.includes("..") ||
       key.length > 250
     ) {
@@ -134,7 +137,7 @@ async function objects(request, env, url) {
 
   if (!url.pathname.startsWith("/api/objects/"))
     return failure("接口不存在", 404);
-  const key = parseKey(url.pathname);
+  const key = parseKey(url);
   if (!key) return failure("文件路径无效", 400);
   if (request.method === "DELETE") {
     await env.FILES.delete(key);
